@@ -1,83 +1,71 @@
 ---
 name: property-search
-description: Conversational MLS search, semantic property matching, listing memory, and market statistics.
+description: MLS listing search, semantic matching, recommendations, comparable sales, session memory, and market analytics.
 ---
 
 # Property Search
 
-Use MCP tools for MLS searches, semantic property matching, and market analytics.
+Use property-search MCP tools exclusively for MLS data. Never substitute web search or access MySQL directly.
 
-## Workflow
+## Tool Selection
 
-1. Use the current conversation ID as `sessionId`.
-2. For structured listing searches, call `get_session({sessionId})`.
-3. For new or changed structured filters, call `update_session({sessionId, queryText})`.
-4. Select the appropriate tool:
-   - `search_active_listings({sessionId, page?, limit?})` — structured active listing search; updates `lastResults`.
-   - `semantic_property_search({query, city?, limit?})` — free-text semantic search ranked by cosine similarity.
-   - `get_sold_comps({city, months?})` — sold listings.
-   - `get_city_market_summary({city})` — 12-month market statistics.
-   - `get_price_trend({city, months?})` — monthly trends (default 24 months).
-5. Format MCP results for the user.
-6. On reset, call `clear_session({sessionId})`.
+| Intent | MCP tool |
+|---|---|
+| Explicit listing filters | `search_active_listings` |
+| Broad, descriptive search | `semantic_property_search` |
+| More like listing X | `recommend_similar_listings` |
+| Retrieve saved filters/results | `get_session` |
+| Change search filters | `update_session` |
+| Reset search | `clear_session` |
+| Recently sold properties | `get_sold_comps` |
+| City market overview | `get_city_market_summary` |
+| Monthly market trends | `get_price_trend` |
+| Evaluate asking price | `validate_with_comps` |
 
-## Search Selection
+## Search Workflow
 
-- `search_active_listings`: explicit filters (price, beds, baths, sqft, type, pool, view).
-- Call `semantic_property_search` exactly once per user search, using the original query, contextual city, and requested limit (default 5).
-- Never rewrite, expand, or repeat semantic queries unless explicitly requested by the user.
-- Preserve the tool's ranking; do not rerank results.
-- For mixed queries, enforce hard constraints via structured search; semantic search alone cannot guarantee them.
-- Preserve semantic ranking (cosine similarity); do not rewrite, rerank, or repeat searches unless needed.
-- Semantic scores are not probabilities; results do not update session filters or `lastResults`.
+- **Structured:** `get_session` → `update_session` when filters change → `search_active_listings`.
+- **Semantic:** For broad descriptions, call `semantic_property_search` once with the original query, contextual city, and requested limit (default 5). Preserve ranking.
+- **Similarity:** For "more like X", call `recommend_similar_listings({reference})` once using the user's original address or MLS ID.
+- **Mixed:** Enforce hard constraints through structured search; semantic similarity alone cannot guarantee them.
+- Address normalization and listing ID resolution are handled internally by the MCP tool.
+- Never use JavaScript, web search, or additional tools to resolve listing IDs.
+- If the tool reports ambiguity, ask the user to clarify.
+- For no matches, suggest relaxing constraints.
 
-## Session Rules
+## Recommendations
 
-- Reuse `sessionId` within a conversation; isolate conversations.
-- Preserve unspecified filters; update changed or explicitly cleared filters.
-- Pass original user text to `update_session` when possible.
-- Do not update sessions for market questions or questions about existing results.
-- Use `lastResults` for ordinal references (1-based); avoid unnecessary searches.
-- Do not assume semantic results are stored in `lastResults`.
-- Interpret contextual requests; clarify material ambiguity.
-- `conversationStep` counts updates, not messages.
+- `recommend_similar_listings` resolves the reference listing and ranks active same-city properties using structured (60%) and embedding (40%) similarity.
+- Use the user's original listing reference or a known MLS ID; never invent IDs.
+- If the reference is missing or ambiguous, ask for clarification.
+- Do not call semantic search or individual similarity tools for "more like X".
+- `validate_with_comps({city, sqft, price})` compares asking price against recent sold properties in the same city within ±20% living area.
+- Use valuation only when requested; estimates are not appraisals.
+- Report insufficient data when no valid comps exist.
+
+## Sessions
+
+- Use the conversation ID as `sessionId`.
+- Preserve unspecified structured filters.
+- Pass original user text to `update_session`.
+- Structured searches update `lastResults`; semantic and market searches do not.
+- Use `lastResults` for references to earlier structured listings.
+- Do not modify sessions for market or valuation questions.
 
 ## Filters
 
 `city`, `maxPrice`, `beds`, `baths`, `sqft`, `type`, `pool`, `hasView`
 
-- `beds`, `baths`, `sqft`: minimums; `maxPrice`: maximum.
-- `type`: `Condominium` | `Townhouse` | `SingleFamilyResidence` | `UnimprovedLand`.
-- `pool`, `hasView`: `"1"` when required; missing filters optional.
+- Beds, baths, sqft: minimums; price: maximum.
+- Types: `Condominium`, `Townhouse`, `SingleFamilyResidence`, `UnimprovedLand`.
+- Pool/view: `"1"` when required.
 
-## Listing Results
+## Responses
 
-- Structured search: default `limit: 10`, `page: 1`; maximum limit 50.
-- Semantic search: default `limit: 5`; returns top matches by similarity.
-- Preserve filters when changing pagination or result count.
-- Structured results sort by ascending price.
-- Semantic results sort by descending similarity score.
-- Successful structured searches replace `lastResults`; failed searches preserve them.
-- Show address, price, beds, baths, sqft, and relevant details.
-- For semantic results, briefly explain why each listing matches the description.
-- Suggest relaxing filters when no listings match.
-
-## Market Statistics
-
-- `get_city_market_summary({city})`: sold count, average/median close price, price/sqft, DOM, list-to-close %, active inventory, inventory-to-sales ratio, and YoY price change.
-- `get_price_trend({city, months?})`: monthly sales, average price, DOM, and MoM price change.
-- Use `months: 12` for 12-month trend requests.
-- Use the requested city or established context; clarify if unknown.
-- Market tools do not modify listing sessions.
-- Distinguish average from median, MoM from YoY, and inventory from sales.
-- Never invent metrics or give definitive investment advice.
-
-## Restrictions
-
-- Use MCP tools exclusively for session and database operations.
-- Never run the parser, generate embeddings, or access MySQL directly.
-- Never pass filters to `search_active_listings`; it reads session state.
-- Do not substitute web results for MLS data.
-- Do not claim semantic similarity guarantees exact property features.
-- Summarize MCP errors without exposing SQL or credentials.
-- Confirm session updates using MCP responses.
+- Keep responses concise and preserve tool ranking.
+- Show address, price, beds, baths, sqft, and relevant features when available.
+- Explain key similarities and differences for recommendations.
+- Distinguish semantic relevance from verified MLS features.
+- Never invent listings, scores, or market statistics.
+- No tool names, source footers, or unnecessary disclaimers.
+- Never expose SQL, credentials, or internal tool calls.
