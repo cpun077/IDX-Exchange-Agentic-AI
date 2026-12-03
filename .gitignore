@@ -2,3 +2,7 @@
 *.pdf
 dist/
 node_modules/
+rag/cache/
+rag/.venv/
+__pycache__/
+*.pyc

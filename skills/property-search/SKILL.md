@@ -1,71 +1,47 @@
 ---
 name: property-search
-description: MLS listing search, semantic matching, recommendations, comparable sales, session memory, and market analytics.
+description: Default skill for real-estate and MLS questions, including ambiguous terminology, abbreviations, concepts, metrics, field definitions, schema questions, listing search, recommendations, and market analytics; use rag_search for knowledge answers before responding.
 ---
 
 # Property Search
 
-Use property-search MCP tools exclusively for MLS data. Never substitute web search or access MySQL directly.
+Use this skill by default when a user appears to be asking about real estate, MLS, property data, or market concepts—even when the terminology is ambiguous. For ambiguous terms, assume the real-estate meaning in this project and call `rag_search` before answering. Do not use web search, JavaScript, or direct MySQL access to answer these requests.
 
-## Tool Selection
+## Choose a tool
 
-| Intent | MCP tool |
+| User intent | Tool |
 |---|---|
 | Explicit listing filters | `search_active_listings` |
-| Broad, descriptive search | `semantic_property_search` |
-| More like listing X | `recommend_similar_listings` |
-| Retrieve saved filters/results | `get_session` |
-| Change search filters | `update_session` |
-| Reset search | `clear_session` |
-| Recently sold properties | `get_sold_comps` |
+| Broad descriptive listing search | `semantic_property_search` |
+| Find listings similar to a known listing | `recommend_similar_listings` |
+| Read or change saved filters/results | `get_session`, `update_session`, `clear_session` |
+| Recent sold rows | `get_sold_comps` |
 | City market overview | `get_city_market_summary` |
-| Monthly market trends | `get_price_trend` |
-| Evaluate asking price | `validate_with_comps` |
+| Monthly price trends | `get_price_trend` |
+| Compare an asking price with sold comps | `validate_with_comps` |
+| Explain real-estate terms, MLS fields, metrics, or documented schema | `rag_search` |
 
-## Search Workflow
+Use `rag_search` before answering any real-estate terminology, abbreviation, conceptual, metric, MLS-field, or schema question—for example DOM, CDOM, list-to-close ratio, `L_SystemPrice`, or `StandardStatus`. Do not answer these from memory. Pass the conversation ID as `sessionId`; `topK` defaults to 4 and is capped at 20. For an exact table/column question, make one `rag_search` call; it returns every chunk in the matching documented section and ignores semantic `topK`, so do not repeat the call to paginate. For a question combining definitions with live records, call `rag_search` for definitions and the appropriate live-data tool for records; distinguish the two sources.
 
-- **Structured:** `get_session` → `update_session` when filters change → `search_active_listings`.
-- **Semantic:** For broad descriptions, call `semantic_property_search` once with the original query, contextual city, and requested limit (default 5). Preserve ranking.
-- **Similarity:** For "more like X", call `recommend_similar_listings({reference})` once using the user's original address or MLS ID.
-- **Mixed:** Enforce hard constraints through structured search; semantic similarity alone cannot guarantee them.
-- Address normalization and listing ID resolution are handled internally by the MCP tool.
-- Never use JavaScript, web search, or additional tools to resolve listing IDs.
-- If the tool reports ambiguity, ask the user to clarify.
-- For no matches, suggest relaxing constraints.
+## Workflows
 
-## Recommendations
+- **Structured search:** `get_session` → `update_session` when filters change → `search_active_listings`. Preserve unspecified filters and use the conversation ID as `sessionId`.
+- **Semantic search:** Call `semantic_property_search` once with the user's original query, optional city, and requested limit; preserve its ranking. Semantic similarity does not guarantee hard constraints.
+- **Similarity:** For “more like X”, call `recommend_similar_listings` once with the user's original address or listing ID. If the reference is missing or ambiguous, ask for clarification.
+- **Market/valuation:** Call the corresponding market or valuation tool directly; do not modify the session.
 
-- `recommend_similar_listings` resolves the reference listing and ranks active same-city properties using structured (60%) and embedding (40%) similarity.
-- Use the user's original listing reference or a known MLS ID; never invent IDs.
-- If the reference is missing or ambiguous, ask for clarification.
-- Do not call semantic search or individual similarity tools for "more like X".
-- `validate_with_comps({city, sqft, price})` compares asking price against recent sold properties in the same city within ±20% living area.
-- Use valuation only when requested; estimates are not appraisals.
-- Report insufficient data when no valid comps exist.
+For a knowledge question, call `rag_search` before answering and use only its retrieved evidence. Use source/page metadata internally to verify grounding, but do not append citations, source footers, or raw provenance to the response unless the user explicitly asks for sources. State when the evidence is insufficient; never invent a definition.
 
-## Sessions
+## Filters and data rules
 
-- Use the conversation ID as `sessionId`.
-- Preserve unspecified structured filters.
-- Pass original user text to `update_session`.
-- Structured searches update `lastResults`; semantic and market searches do not.
-- Use `lastResults` for references to earlier structured listings.
-- Do not modify sessions for market or valuation questions.
+Supported filters are `city`, `maxPrice`, `beds`, `baths`, `sqft`, `type`, `pool`, and `hasView`. Beds, baths, and sqft are minimums; `maxPrice` is a maximum. Supported types are `Condominium`, `Townhouse`, `SingleFamilyResidence`, and `UnimprovedLand`; pool/view requirements use `"1"`.
 
-## Filters
+Address normalization and listing-ID resolution are handled by the MCP tools. Never invent listing IDs. If a tool reports ambiguity, ask the user to clarify; if a search has no matches, suggest relaxing constraints.
 
-`city`, `maxPrice`, `beds`, `baths`, `sqft`, `type`, `pool`, `hasView`
+## Response rules
 
-- Beds, baths, sqft: minimums; price: maximum.
-- Types: `Condominium`, `Townhouse`, `SingleFamilyResidence`, `UnimprovedLand`.
-- Pool/view: `"1"` when required.
-
-## Responses
-
-- Keep responses concise and preserve tool ranking.
-- Show address, price, beds, baths, sqft, and relevant features when available.
-- Explain key similarities and differences for recommendations.
-- Distinguish semantic relevance from verified MLS features.
-- Never invent listings, scores, or market statistics.
-- No tool names, source footers, or unnecessary disclaimers.
-- Never expose SQL, credentials, or internal tool calls.
+- Preserve tool ranking and report only returned listings, scores, and statistics.
+- For listings, show address, price, beds, baths, sqft, and relevant features when available.
+- For recommendations, explain the important similarities and differences.
+- State when data is unavailable or insufficient.
+- Do not expose SQL, credentials, internal calls, or unnecessary tool details.

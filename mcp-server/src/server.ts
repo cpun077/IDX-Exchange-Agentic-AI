@@ -7,6 +7,7 @@ import { getSession, updateSession, clearSession, saveResults } from "../../skil
 import { parsePropertyQuery } from "../../skills/property-search/scripts/text_parser.js";
 import { getCityMarketSummary, getPriceTrend } from "../../skills/property-search/scripts/market_stats.js";
 import { semanticSearch, validateWithComps, recommendSimilarListings } from "../../skills/property-search/scripts/embeddings.js";
+import { ragSearch } from "../../skills/property-search/scripts/rag.js";
 
 const server = new McpServer({ name: "property-search", version: "1.0.0" });
 const log = (event: string) =>
@@ -129,6 +130,18 @@ server.registerTool("recommend_similar_listings", {
   }),
 }, async ({ reference, limit }) => {
   try { return success(await recommendSimilarListings(pool, reference, limit)); }
+  catch (err) { return failure(err); }
+});
+
+server.registerTool("rag_search", {
+  description: "Use for every real-estate or MLS terminology, abbreviation, conceptual, metric, field-definition, or schema question—including ambiguous terms. Retrieve evidence before answering; never answer these from memory. For an exact table/column enumeration request, this tool returns the complete matching documented section in one call and ignores semantic topK. topK is silently clamped to 1-20 and each session has a cumulative retrieval budget.",
+  inputSchema: z.object({
+    query: z.string().min(1),
+    topK: z.number().int().positive().transform(value => Math.min(value, 20)).default(4),
+    sessionId: z.string().optional().default("default"),
+  }),
+}, async ({ query, topK, sessionId }) => {
+  try { return success(await ragSearch(pool, query, topK, sessionId)); }
   catch (err) { return failure(err); }
 });
 
