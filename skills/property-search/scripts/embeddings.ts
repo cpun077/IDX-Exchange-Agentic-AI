@@ -127,30 +127,40 @@ export async function validateWithComps(db: Database, city: string, sqft: number
     };
 }
 
-export async function recommendSimilarListings(db: Database, reference: string, limit = 5) {
+export async function referenceLookup(db: Database, reference: string) {
     const [targets] = await db.execute<(Listing & { embedding: unknown })[]>(`
-    SELECT r.*, e.embedding
-    FROM rets_property r
-    JOIN listing_embeddings e ON e.listing_id = r.L_ListingID
-    WHERE r.L_ListingID = ?
-        OR LOWER(REPLACE(REPLACE(r.L_Address, '.', ''), ',', '')) LIKE ?
-    ORDER BY (r.L_ListingID = ?) DESC
-    LIMIT 2
+        SELECT r.*, e.embedding
+        FROM rets_property r
+        LEFT JOIN listing_embeddings e ON e.listing_id = r.L_ListingID
+        WHERE r.L_ListingID = ?
+            OR LOWER(REPLACE(REPLACE(r.L_Address, '.', ''), ',', '')) LIKE ?
+        ORDER BY (r.L_ListingID = ?) DESC
+        LIMIT 2
     `, [
         reference,
         `%${reference.toLowerCase().replace(/[.,]/g, "").trim().replace(/\s+/g, "%")}%`,
         reference
     ]);
 
+    if (!targets.length) throw new Error("Listing not found");
 
-    if (targets.length !== 1) throw new Error("Listing not found or ambiguous");
-    const target = targets[0];
+    if (String(targets[0].L_ListingID) === reference) {
+        return targets[0];
+    }
+
+    if (targets.length > 1) throw new Error("Ambiguous listing");
+
+    return targets[0];
+}
+
+export async function recommendSimilarListings(db: Database, reference: string, limit = 5) {
+    const target = await referenceLookup(db, reference);
 
     const [candidates] = await db.execute<(Listing & { embedding: unknown })[]>(`
     SELECT r.*, e.embedding FROM rets_property r
     JOIN listing_embeddings e ON e.listing_id = r.L_ListingID
     WHERE r.L_Status = 'Active' AND r.L_City = ? AND r.L_ListingID <> ?
-  `, [target.L_City, target.L_ListingID]);
+    `, [target.L_City, target.L_ListingID]);
 
     return candidates.map(c => ({
         L_ListingID: c.L_ListingID,

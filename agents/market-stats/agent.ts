@@ -13,7 +13,7 @@ import {
 
 const client = new OpenAI();
 
-export async function selectOperation({query, sessionId}: AgentRequest) {
+export async function selectOperation({ query, sessionId }: AgentRequest) {
     const session = getSession(sessionId);
 
     const response = await client.responses.parse({
