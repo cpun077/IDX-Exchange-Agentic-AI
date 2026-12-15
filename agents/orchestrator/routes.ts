@@ -1,5 +1,6 @@
 import type { Intent, ExpertAgent } from "./types.js";
 import { propertySearchAgent } from "../property-search/agent.js";
+import { marketStatsAgent } from "../market-stats/agent.js";
 
 // Import expert agents here
 
