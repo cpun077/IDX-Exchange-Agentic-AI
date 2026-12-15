@@ -7,7 +7,7 @@ type Filters = Partial<{
     [K in keyof Parsed["filters"]]: NonNullable<Parsed["filters"][K]>
 }>;
 
-interface UserSession {
+export interface UserSession {
     filters: Filters;
     lastResults: ListingRow[];
     conversationStep: number;

@@ -16,11 +16,19 @@ async function main() {
     console.log(`  ${t.name}: ${t.description?.slice(0, 60)}...`);
   }
 
+  async function search(sessionId: string, queryText: string, page = 1, limit = 3) {
+    await client.callTool({
+      name: "update_session",
+      arguments: { sessionId, queryText },
+    });
+    return client.callTool({
+      name: "search_active_listings",
+      arguments: { sessionId, page, limit },
+    });
+  }
+
   console.log("\n=== search_active_listings: Irvine, maxPrice 1.5M, beds 3 ===");
-  const r1 = await client.callTool({
-    name: "search_active_listings",
-    arguments: { filters: { city: "Irvine", maxPrice: 1500000, beds: 3 }, page: 1, limit: 3 },
-  });
+  const r1 = await search("test-irvine", "Find homes in Irvine under $1.5M with 3 beds");
   const rows1 = JSON.parse((r1.content as any)[0].text);
   console.log(`  Returned ${rows1.length} rows`);
   for (const r of rows1) {
@@ -28,10 +36,7 @@ async function main() {
   }
 
   console.log("\n=== search_active_listings: Condo + Pool ===");
-  const r2 = await client.callTool({
-    name: "search_active_listings",
-    arguments: { filters: { type: "Condominium", pool: "1" }, page: 1, limit: 3 },
-  });
+  const r2 = await search("test-condo-pool", "Find a condo with a pool");
   const rows2 = JSON.parse((r2.content as any)[0].text);
   console.log(`  Returned ${rows2.length} rows`);
   for (const r of rows2) {
@@ -50,18 +55,12 @@ async function main() {
   }
 
   console.log("\n=== search_active_listings: Nonexistent city ===");
-  const r4 = await client.callTool({
-    name: "search_active_listings",
-    arguments: { filters: { city: "Nowheresville" } },
-  });
+  const r4 = await search("test-empty", "Find homes in Nowheresville");
   const rows4 = JSON.parse((r4.content as any)[0].text);
   console.log(`  Returned ${rows4.length} rows (expected 0)`);
 
-  console.log("\n=== search_active_listings: Invalid negative price ===");
-  const r5 = await client.callTool({
-    name: "search_active_listings",
-    arguments: { filters: { maxPrice: -500 } },
-  });
+  console.log("\n=== search_active_listings: Missing sessionId ===");
+  const r5 = await client.callTool({ name: "search_active_listings", arguments: { page: 1, limit: 3 } });
   console.log(`  isError: ${r5.isError} — ${(r5.content as any)[0].text.slice(0, 80)}`);
 
   console.log("\n=== get_sold_comps: months > 60 ===");
