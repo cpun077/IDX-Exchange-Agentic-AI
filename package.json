@@ -2,6 +2,8 @@
   "type": "module",
   "scripts": {
     "build": "tsc",
+    "test:orchestrator": "npm run build && node --env-file=.env dist/tests/test_orchestrator.js",
+    "test:mcp": "npm run build && node --env-file=.env dist/tests/test_mcp.js",
     "start:mcp": "node --env-file=.env dist/mcp-server/src/server.js",
     "inspect:mcp": "npx @modelcontextprotocol/inspector node --env-file=.env dist/mcp-server/src/server.js"
   },

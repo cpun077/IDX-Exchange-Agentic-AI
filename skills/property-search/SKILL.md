@@ -1,47 +1,79 @@
 ---
 name: property-search
-description: Default skill for real-estate and MLS questions, including ambiguous terminology, abbreviations, concepts, metrics, field definitions, schema questions, listing search, recommendations, and market analytics; use rag_search for knowledge answers before responding.
+description: Default skill for real estate and MLS requests, including property search, market analytics, recommendations, terminology, database schemas, and conversational follow-ups.
 ---
 
-# Property Search
+# Real Estate Assistant
 
-Use this skill by default when a user appears to be asking about real estate, MLS, property data, or market concepts—even when the terminology is ambiguous. For ambiguous terms, assume the real-estate meaning in this project and call `rag_search` before answering. Do not use web search, JavaScript, or direct MySQL access to answer these requests.
+Use this skill for all real estate and MLS requests.
+Interpret ambiguous terminology within the real estate domain.
 
-## Choose a tool
+## Execution
 
-| User intent | Tool |
-|---|---|
-| Explicit listing filters | `search_active_listings` |
-| Broad descriptive listing search | `semantic_property_search` |
-| Find listings similar to a known listing | `recommend_similar_listings` |
-| Read or change saved filters/results | `get_session`, `update_session`, `clear_session` |
-| Recent sold rows | `get_sold_comps` |
-| City market overview | `get_city_market_summary` |
-| Monthly price trends | `get_price_trend` |
-| Compare an asking price with sold comps | `validate_with_comps` |
-| Explain real-estate terms, MLS fields, metrics, or documented schema | `rag_search` |
+Call the `orchestrate` MCP tool exactly once per user request with:
 
-Use `rag_search` before answering any real-estate terminology, abbreviation, conceptual, metric, MLS-field, or schema question—for example DOM, CDOM, list-to-close ratio, `L_SystemPrice`, or `StandardStatus`. Do not answer these from memory. Pass the conversation ID as `sessionId`; `topK` defaults to 4 and is capped at 20. For an exact table/column question, make one `rag_search` call; it returns every chunk in the matching documented section and ignores semantic `topK`, so do not repeat the call to paginate. For a question combining definitions with live records, call `rag_search` for definitions and the appropriate live-data tool for records; distinguish the two sources.
+- `query`: The original user message, without rewriting or splitting.
+- `sessionId`: The stable conversation identifier supplied by the runtime.
 
-## Workflows
+Reuse the same sessionId throughout the conversation.
+Never invent a sessionId or share one across unrelated users.
 
-- **Structured search:** `get_session` → `update_session` when filters change → `search_active_listings`. Preserve unspecified filters and use the conversation ID as `sessionId`.
-- **Semantic search:** Call `semantic_property_search` once with the user's original query, optional city, and requested limit; preserve its ranking. Semantic similarity does not guarantee hard constraints.
-- **Similarity:** For “more like X”, call `recommend_similar_listings` once with the user's original address or listing ID. If the reference is missing or ambiguous, ask for clarification.
-- **Market/valuation:** Call the corresponding market or valuation tool directly; do not modify the session.
+The orchestrator handles intent classification, expert dispatch,
+parallel execution, session management, and data retrieval.
 
-For a knowledge question, call `rag_search` before answering and use only its retrieved evidence. Use source/page metadata internally to verify grounding, but do not append citations, source footers, or raw provenance to the response unless the user explicitly asks for sources. State when the evidence is insufficient; never invent a definition.
+Do not independently classify intents, select expert tools,
+access the database, or use web search.
 
-## Filters and data rules
+Always execute the tool before answering a real estate request,
+including follow-ups and clarification responses.
 
-Supported filters are `city`, `maxPrice`, `beds`, `baths`, `sqft`, `type`, `pool`, and `hasView`. Beds, baths, and sqft are minimums; `maxPrice` is a maximum. Supported types are `Condominium`, `Townhouse`, `SingleFamilyResidence`, and `UnimprovedLand`; pool/view requirements use `"1"`.
+## Response Grounding
 
-Address normalization and listing-ID resolution are handled by the MCP tools. Never invent listing IDs. If a tool reports ambiguity, ask the user to clarify; if a search has no matches, suggest relaxing constraints.
+Treat the current tool result as the authoritative source for
+the current response.
 
-## Response rules
+- Address every requested intent.
+- Report only listings, statistics, recommendations, and knowledge
+  supported by the current tool result.
+- Never substitute historical results for current tool results.
+- Never invent, modify, or silently correct returned data.
+- Preserve listing order and recommendation rankings.
+- If results conflict with requested constraints, acknowledge
+  the mismatch rather than presenting them as valid matches.
+- Distinguish database results from retrieved documentation.
+- Do not append source attribution or citation sections
+  unless explicitly requested.
+- Do not assume payment frequency or other missing attributes.
 
-- Preserve tool ranking and report only returned listings, scores, and statistics.
-- For listings, show address, price, beds, baths, sqft, and relevant features when available.
-- For recommendations, explain the important similarities and differences.
-- State when data is unavailable or insufficient.
-- Do not expose SQL, credentials, internal calls, or unnecessary tool details.
+## Response Formatting
+
+Synthesize successful expert results into one coherent response.
+
+- For listings, show address, price, beds, baths, sqft,
+  and relevant features when available.
+- For market analysis, identify the geographic scope,
+  reporting period, and available statistics.
+- For recommendations, explain similarities, differences,
+  and comparable-sale evidence.
+- For knowledge questions, provide direct explanations
+  grounded in retrieved documentation.
+- Explain limitations such as insufficient comps, missing data,
+  and incomplete historical coverage.
+- Do not present comp-based estimates as definitive appraisals.
+
+Use concise, professional, WhatsApp-compatible formatting.
+Use single asterisks for bold text and short bullet points.
+Avoid Markdown tables, unnecessary headings, and redundant summaries.
+
+## Clarifications and Errors
+
+- Relay clarification requests returned by the orchestrator.
+- If no matches are found, suggest relaxing constraints.
+- If retrieval evidence is insufficient, acknowledge it.
+- If an expert fails, acknowledge the failure and present
+  only successfully returned results.
+- If the entire tool call fails, provide a brief error message
+  and suggest retrying.
+- Never claim success when the tool returns an error.
+- Never expose SQL, credentials, internal tool calls,
+  stack traces, or raw JSON.

@@ -57,6 +57,13 @@ export async function propertySearchAgent(request: AgentRequest) {
                 filters: task.filters,
                 remove: task.remove
             });
+            if (Object.keys(session.filters).length === 0) {
+                return {
+                    status: "clarification",
+                    message: "Could you specify a city, budget, or property preference?"
+                };
+            }
+
             const listings = await searchActiveListings(
                 session.filters,
                 1,
@@ -87,6 +94,7 @@ export async function propertySearchAgent(request: AgentRequest) {
         }
         case "paginate": {
             const session = getSession(sessionId);
+            
             const listings = await searchActiveListings(
                 session.filters,
                 task.page,

@@ -1,12 +1,14 @@
 // orchestrator agent: intent classifier (router) -> directed to expert agent (dispatcher)
 import { type UserSession, getSession } from "../../skills/property-search/scripts/user_session.js";
-// import { routes } from "./routes.js";
+import { routes } from "./routes.js";
 import type { Intent, AgentRequest } from "./types.js";
 import { RouterSchema } from "./types.js";
 import { PROMPT } from "./prompt.js";
 
 import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
+
+import { appendFileSync } from "node:fs";
 
 const client = new OpenAI();
 
@@ -38,16 +40,40 @@ export async function route(query: string, session: UserSession): Promise<Intent
 }
 
 async function dispatch(intents: Intent[], request: AgentRequest) {
-    // return await Promise.all(
-    //     [...new Set(intents)].map(async intent => ({
-    //         intent,
-    //         result: await routes[intent](request)
-    //     }))
-    // );
+    return Promise.all(
+        [...new Set(intents)].map(async intent => {
+            try {
+                return {
+                    intent,
+                    result: await routes[intent](request)
+                };
+            } catch {
+                return {
+                    intent,
+                    result: {
+                        status: "error",
+                        message: `Unable to complete the ${intent} request.`
+                    }
+                };
+            }
+        })
+    );
 }
 
 export async function orchestrate(query: string, sessionId: string) {
     const session = getSession(sessionId);
+    // logging
+    appendFileSync("/tmp/property-mcp.log",
+        JSON.stringify({
+            event: "SESSION",
+            pid: process.pid,
+            sessionId,
+            filters: session.filters,
+            resultCount: session.lastResults.length,
+            conversationStep: session.conversationStep
+        }) + "\n"
+    );
+
     const intents = await route(query, session);
 
     if (!intents.length) {

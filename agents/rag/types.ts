@@ -13,5 +13,5 @@ export interface RagResponse {
     status: "success";
     operation: "knowledge_retrieval";
     topK: number;
-    data: RagResult;
+    data: { text: string }[];
 }

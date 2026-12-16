@@ -33,6 +33,8 @@ export async function ragAgent(request: AgentRequest): Promise<RagResponse> {
         status: "success",
         operation: "knowledge_retrieval",
         topK,
-        data
+        data: data.map(chunk => ({
+            text: chunk.text
+        }))
     };
 }
