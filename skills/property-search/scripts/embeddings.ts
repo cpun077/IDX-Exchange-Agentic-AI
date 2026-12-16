@@ -80,8 +80,14 @@ export async function embedAllListings(db: Database) {
     console.log(`Done! Embedded ${embedded}, skipped ${skipped}`);
 }
 
-export async function semanticSearch(db: Database, query: string, city?: string, topK = 10) {
-    const vector = await embed(query);
+export async function semanticSearch(
+    db: Database,
+    query: string,
+    city?: string,
+    topK = 10,
+    queryVector?: number[]
+) {
+    const vector = queryVector ?? await embed(query);
     const [rows] = await db.execute<RowDataPacket[]>(`
     SELECT r.L_ListingID, r.L_Address, r.L_City, r.L_SystemPrice,
       r.L_Keyword2 AS beds, r.LM_Dec_3 AS baths, r.LM_Int2_3 AS sqft,
@@ -153,14 +159,27 @@ export async function referenceLookup(db: Database, reference: string) {
     return targets[0];
 }
 
-export async function recommendSimilarListings(db: Database, reference: string, limit = 5) {
-    const target = await referenceLookup(db, reference);
-
-    const [candidates] = await db.execute<(Listing & { embedding: unknown })[]>(`
-    SELECT r.*, e.embedding FROM rets_property r
-    JOIN listing_embeddings e ON e.listing_id = r.L_ListingID
-    WHERE r.L_Status = 'Active' AND r.L_City = ? AND r.L_ListingID <> ?
-    `, [target.L_City, target.L_ListingID]);
+export async function recommendSimilarListings(
+    db: Database,
+    reference: string,
+    limit = 5,
+    resolvedTarget?: Awaited<ReturnType<typeof referenceLookup>>
+) {
+    const target = resolvedTarget ?? await referenceLookup(db, reference);
+    const candidates: (Listing & { embedding: unknown })[] = [];
+    let offset = 0;
+    while (true) {
+        const [batch] = await db.execute<(Listing & { embedding: unknown })[]>(`
+        SELECT r.*, e.embedding FROM rets_property r
+        JOIN listing_embeddings e ON e.listing_id = r.L_ListingID
+        WHERE r.L_Status = 'Active' AND r.L_City = ? AND r.L_ListingID <> ?
+        ORDER BY r.L_ListingID
+        LIMIT ? OFFSET ?
+        `, [target.L_City, target.L_ListingID, 50, offset]);
+        candidates.push(...batch);
+        if (batch.length < 50) break;
+        offset += batch.length;
+    }
 
     return candidates.map(c => ({
         L_ListingID: c.L_ListingID,

@@ -4,7 +4,8 @@ export const IntentSchema = z.enum([
     "search",
     "market",
     "recommend",
-    "knowledge"
+    "knowledge",
+    "email"
 ]);
 
 export type Intent = z.infer<typeof IntentSchema>;

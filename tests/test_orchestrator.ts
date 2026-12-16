@@ -50,11 +50,11 @@ async function run(label: string, query: string, sessionId: string, check: (outp
     const output = await orchestrate(query, sessionId);
     check(output);
     passed++;
-    console.log(`[PASS] ${label} | ${Math.round(performance.now() - started)}ms | ${JSON.stringify({ query, actualIntents: intentsOf(output), output })}`);
+    console.log(`[PASS] ${label} | ${Math.round(performance.now() - started)}ms | intents=${JSON.stringify(intentsOf(output))}`);
     return output;
   } catch (error) {
     failed++;
-    console.error(`[FAIL] ${label} | ${Math.round(performance.now() - started)}ms | query=${JSON.stringify(query)} | ${error instanceof Error ? error.stack ?? error.message : String(error)}`);
+    console.error(`[FAIL] ${label} | ${Math.round(performance.now() - started)}ms | ${error instanceof Error ? error.message : String(error)}`);
     return undefined;
   }
 }

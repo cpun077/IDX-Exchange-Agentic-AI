@@ -41,10 +41,10 @@ async function test(name: string, query: string, sessionId: string, check: (valu
     const value = await call(query, sessionId);
     check(value);
     passed++;
-    console.log(`[PASS] ${name} | ${Math.round(performance.now() - started)}ms | ${query}`);
+    console.log(`[PASS] ${name} | ${Math.round(performance.now() - started)}ms`);
   } catch (error) {
     failed++;
-    console.error(`[FAIL] ${name} | ${Math.round(performance.now() - started)}ms | ${query} | ${error instanceof Error ? error.stack ?? error.message : String(error)}`);
+    console.error(`[FAIL] ${name} | ${Math.round(performance.now() - started)}ms | ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
@@ -73,6 +73,7 @@ async function main() {
   await test("knowledge retrieval", "What does DOM mean?", fresh("knowledge"), value => {
     const item = results(value, ["knowledge"]).find(entry => entry.intent === "knowledge")!;
     assert(item.result.status === "success" && Array.isArray(item.result.data) && item.result.data.length > 0, "knowledge result has no retrieved text");
+    assert(item.result.data.some((chunk: { text: string }) => /days on market/i.test(chunk.text)), "retrieved evidence does not define DOM as Days on Market");
     for (const chunk of item.result.data) {
       assert(typeof chunk.text === "string" && chunk.text.length > 0, "knowledge chunk has no text");
       assert(Object.keys(chunk).every(key => key === "text"), `knowledge response leaked metadata keys: ${Object.keys(chunk)}`);
@@ -125,6 +126,21 @@ async function main() {
     const item = results(value, ["search"])[0].result;
     assert(item.status === "clarification", `empty-filter request should clarify, got ${JSON.stringify(item)}`);
     assert(!Array.isArray(item.listings) || item.listings.length === 0, "empty-filter request unexpectedly returned broad listings");
+  });
+
+  const semanticSession = fresh("semantic-positional");
+  let semanticFirstId = "";
+  await test("semantic search saves results for follow-up", "Find an Irvine home with a sunlit open-plan kitchen, vaulted ceilings, and a garden", semanticSession, value => {
+    const item = results(value, ["search"]).find(entry => entry.intent === "search")!.result;
+    assert(item.status === "success" && item.operation === "semantic_search", `expected semantic search: ${JSON.stringify(item)}`);
+    assert(Array.isArray(item.listings) && item.listings.length > 0, "semantic search returned no listings");
+    semanticFirstId = String(item.listings[0].L_ListingID ?? "");
+    assert(semanticFirstId, `top semantic result lacks listing ID: ${JSON.stringify(item.listings[0])}`);
+  });
+  await test("semantic result resolves positional recommendation", "Find 3 properties similar to the first listing", semanticSession, value => {
+    const item = results(value, ["recommend"]).find(entry => entry.intent === "recommend")!.result;
+    assert(item.status === "success" && String(item.reference) === semanticFirstId, `recommendation did not use first semantic result ${semanticFirstId}: ${JSON.stringify(item)}`);
+    assert(Array.isArray(item.listings) && item.listings.length > 0, "positional recommendation returned no comparable listings");
   });
 
   const started = performance.now();

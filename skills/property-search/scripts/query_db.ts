@@ -102,7 +102,10 @@ params.push(limit, offset);
 return query<ListingRow>(sql, params);
 }
 
-export async function getSoldComps(city: string, months = 12) {
+export async function getSoldComps(city: string, months = 12, limit = 50) {
+if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
+throw new Error("limit must be an integer between 1 and 50");
+}
 const sql = `
 SELECT
 ListingKey, UnparsedAddress, City, CloseDate, ClosePrice,
@@ -115,7 +118,7 @@ WHERE City = ?
 AND CloseDate >= DATE_SUB(CURDATE(), INTERVAL ? MONTH)
 AND PropertyType = 'Residential'
 ORDER BY CloseDate DESC
-LIMIT 50
+LIMIT ?
 `;
-return query<SoldRow>(sql, [city, months]);
+return query<SoldRow>(sql, [city, months, limit]);
 }

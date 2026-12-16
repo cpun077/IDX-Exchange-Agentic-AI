@@ -9,6 +9,8 @@ import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 
 import { appendFileSync } from "node:fs";
+import { sendApprovedEmail } from "../../skills/property-search/scripts/email.js";
+import type { EmailTransport } from "../../skills/property-search/scripts/email.js";
 
 const client = new OpenAI();
 
@@ -60,15 +62,29 @@ async function dispatch(intents: Intent[], request: AgentRequest) {
     );
 }
 
-export async function orchestrate(query: string, sessionId: string) {
+export function isApprovalCommandAttempt(query: string): boolean {
+    return /^\s*APPROVE\b/.test(query);
+}
+
+export async function orchestrate(
+    query: string,
+    sessionId: string,
+    mailer?: EmailTransport
+) {
+    // Approval attempts bypass classification and are never written to query logs.
+    if (isApprovalCommandAttempt(query)) {
+        return [{
+            intent: "email",
+            result: await sendApprovedEmail(sessionId, query, mailer)
+        }];
+    }
+
     const session = getSession(sessionId);
     // logging
     appendFileSync("/tmp/property-mcp.log",
         JSON.stringify({
             event: "SESSION",
             pid: process.pid,
-            sessionId,
-            filters: session.filters,
             resultCount: session.lastResults.length,
             conversationStep: session.conversationStep
         }) + "\n"

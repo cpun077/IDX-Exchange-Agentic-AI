@@ -126,7 +126,8 @@ export async function ragSearch(
   db: Database,
   query: string,
   topK = 4,
-  sessionId = "default"
+    sessionId = "default",
+    queryVector?: number[]
 ): Promise<RetrievedChunk[]> {
   if (!query.trim()) throw new Error("Query is required");
 
@@ -140,7 +141,7 @@ export async function ragSearch(
     budget.tokens >= MAX_SESSION_TOKENS
   ) return [];
 
-  const vector = await embed(query);
+  const vector = queryVector ?? await embed(query);
 
   const [rows] = await db.execute<DocumentRow[]>(
     `SELECT chunk_id, text, source, page,

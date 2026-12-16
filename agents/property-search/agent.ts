@@ -13,6 +13,7 @@ import {
 } from "../../skills/property-search/scripts/user_session.js";
 
 import { pool, searchActiveListings } from "../../skills/property-search/scripts/query_db.js";
+import type { ListingRow } from "../../skills/property-search/scripts/query_db.js";
 import { semanticSearch } from "../../skills/property-search/scripts/embeddings.js";
 
 const client = new OpenAI();
@@ -85,6 +86,7 @@ export async function propertySearchAgent(request: AgentRequest) {
                 task.city ?? undefined,
                 task.limit
             );
+            saveResults(sessionId, listings as unknown as ListingRow[]);
 
             return {
                 status: "success",

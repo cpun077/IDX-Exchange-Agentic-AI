@@ -2,6 +2,9 @@
   "type": "module",
   "scripts": {
     "build": "tsc",
+    "test": "npm run build && node --env-file=.env dist/tests/test_capstone.js",
+    "test:email": "npm run build && node --env-file=.env dist/tests/test_email.js",
+    "test:email-approval": "npm run build && node --env-file=.env dist/tests/test_email_approval.js",
     "test:orchestrator": "npm run build && node --env-file=.env dist/tests/test_orchestrator.js",
     "test:mcp": "npm run build && node --env-file=.env dist/tests/test_mcp.js",
     "start:mcp": "node --env-file=.env dist/mcp-server/src/server.js",
@@ -12,10 +15,12 @@
     "@modelcontextprotocol/server": "^2.3.1",
     "@types/node": "^26.6.5",
     "mysql2": "^3.24.6",
+    "nodemailer": "^10.6.7",
     "openai": "^7.56.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/nodemailer": "^8.0.2",
     "typescript": "^5.9.3"
   }
 }

@@ -31,14 +31,14 @@ const failure = (err: unknown) => ({
 });
 
 server.registerTool("orchestrate", {
-    description: "Process real estate and MLS requests, including property searches, market analytics, recommendations, terminology, schema questions, mixed intents, and conversational follow-ups.",
+    description: "Process real estate and MLS requests, including property searches, market analytics, recommendations, terminology, schemas, email drafts, and exact email approval commands.",
     inputSchema: z.object({
-        query: z.string().trim().min(1),
+        query: z.string().min(1).refine(value => value.trim().length > 0),
         sessionId: z.string().trim().min(1)
     })
 }, async ({ query, sessionId }) => {
     try {
-        log(`ORCHESTRATE sessionId=${sessionId} query=${JSON.stringify(query)}`);
+        log("ORCHESTRATE");
         return success(await orchestrate(query, sessionId));
     } catch (err) {
         log("ORCHESTRATE_ERROR");
